@@ -24,7 +24,7 @@ let token = process.env.PANEL_CONTROLLER_TOKEN || '';
 if (!token && settings.encryptedToken) { try { token = await unprotectToken(settings.encryptedToken); } catch { token = ''; } }
 if (settings.controllerUrl) { try { settings.controllerUrl = localUrl(settings.controllerUrl); } catch { delete settings.controllerUrl; } }
 let found = null, statusPromise = null, lastDiscovery = 0, mutation = false, autoBusy = false, trafficSample = null;
-const directGuard = startDirectGuard(STATE, { canRun: () => !mutation && !autoBusy, preferredGpt: () => settings.gptSelection });
+const directGuard = startDirectGuard(STATE, { canRun: () => !mutation && !autoBusy, preferredGpt: () => settings.gptSelection, preferGptOnly: () => settings.ordinaryMode === 'gpt-only' });
 const delays = new Map();
 
 function publicSettings() { return { controllerUrl: settings.controllerUrl || found?.url || '', tokenConfigured: !!token }; }
@@ -68,7 +68,7 @@ const networkRoute = startNetworkRoute({
       await directGuard.wait();
       const f = await refresh();
       if (f.url === directGuard.health.controllerUrl)
-        await applyOrdinary(f, ordinaryTarget(region, settings.ordinaryMode === 'manual'));
+        await applyOrdinary(f, ordinaryTarget(region, settings.ordinaryMode));
     } finally { mutation = false; }
   }
 });
@@ -85,16 +85,16 @@ async function closeOldChatGpt(f, connections, target) {
 const autoRoute = startAutoRoute({
   setBusy: value => { autoBusy = value; },
   read: async () => {
-    if (mutation || !settings.autoChatGpt) return null;
+    if (mutation || !settings.autoChatGpt || settings.ordinaryMode === 'gpt-only') return null;
     await directGuard.wait();
-    if (mutation || !settings.autoChatGpt) return null;
+    if (mutation || !settings.autoChatGpt || settings.ordinaryMode === 'gpt-only') return null;
     const { live, rules, clean } = await readRouting(await refresh());
     if (!supportsAutomatic(live, rules, clean)) return null;
     const options = new Set(clean.openai.options.filter(name => live.proxies[PROBE_GROUP].all.includes(name)));
     return { found: live, token, node: clean.openai.configured, candidates: clean.nodes.filter(node => options.has(node.name)) };
   },
   promote: async (context, node) => {
-    if (mutation || !settings.autoChatGpt || found?.url !== context.found.url) return false;
+    if (mutation || !settings.autoChatGpt || settings.ordinaryMode === 'gpt-only' || found?.url !== context.found.url) return false;
     mutation = true;
     try {
       const { live, rules, clean } = await readRouting(context.found);
@@ -126,7 +126,8 @@ async function status(force = false) {
       return { ...base, ...clean, openai: { ...clean.openai, fixedSupported: clean.openai.managed || base.capabilities.fixedRoute },
         automatic: { ...autoRoute.state, available: supportsAutomatic(found, rules, clean), enabled: settings.autoChatGpt === true },
         network: { ...networkRoute.state, available: clean.general.networkManaged && f.url === directGuard.health.controllerUrl,
-          auto: settings.ordinaryMode !== 'manual' },
+          auto: !['manual','gpt-only'].includes(settings.ordinaryMode),
+          gptOnly: clean.general.gptOnly, directRequested: settings.ordinaryMode === 'gpt-only' },
         controller: { connected: true, url: f.url, version: f.version }, settings: publicSettings(), updatedAt: new Date().toISOString() };
     } catch (e) {
       found = null;
@@ -177,10 +178,21 @@ const server = http.createServer(async (req, res) => {
         if (url.pathname === '/api/system-proxy') { if (typeof input.enabled !== 'boolean') throw new Error('连接选项无效'); const f = input.enabled ? await refresh() : null; await setSystemProxy(input.enabled, f?.config.port || f?.config['mixed-port'] || 0); return send(res, 200, { ok: true, message: input.enabled ? '系统代理已连接' : '系统代理已断开；专用远程通道单独控制' }); }
         if (url.pathname === '/api/shutdown') { send(res, 200, { ok: true }); setTimeout(() => { server.close(); setTimeout(() => process.exit(0), 300).unref(); }, 150); return; }
         const f = await refresh();
+        if (url.pathname === '/api/ordinary-direct') {
+          await directGuard.wait();
+          const { live, clean } = await readRouting(f);
+          if (f.url !== directGuard.health.controllerUrl || !clean.general.networkManaged || !clean.openai.reconnectAvailable)
+            throw new Error('当前核心不支持独立的 GPT 代理与普通直连');
+          await directGuard.setGptOnly(true);
+          try { await saveSettings({ ...settings, ordinaryMode: 'gpt-only' }); }
+          catch (e) { await directGuard.setGptOnly(settings.ordinaryMode === 'gpt-only'); throw e; }
+          return send(res, 200, { ok: true, message: 'Direct 已开启：仅 GPT 新连接使用代理，其余直连。已建立的连接保持原线路。' });
+        }
         if (url.pathname === '/api/auto-ordinary') {
           await directGuard.wait();
           const { live, clean } = await readRouting(f);
           if (f.url !== directGuard.health.controllerUrl || !clean.general.networkManaged) throw new Error('当前核心尚未准备好网络分流');
+          if (settings.ordinaryMode === 'gpt-only' || clean.general.gptOnly) await directGuard.setGptOnly(false);
           await applyOrdinary(live, ordinaryTarget(networkRoute.state.region, false));
           await saveSettings({ ...settings, ordinaryMode: 'auto' });
           return send(res, 200, { ok: true, message: '普通网页已恢复按网络选线' });
@@ -229,6 +241,7 @@ const server = http.createServer(async (req, res) => {
           const group = scope === 'general' ? selected.general.group : selected.openai.managed ? GPT_GROUP : null;
           if (group) {
             if (!f.proxies[group]?.all?.includes(node)) throw new Error('这条线路不属于当前选择组');
+            if (scope === 'general' && (settings.ordinaryMode === 'gpt-only' || selected.general.gptOnly)) await directGuard.setGptOnly(false);
             await setSelector(f, group, node);
             if (group === GPT_GROUP && f.url === directGuard.health.controllerUrl) await saveSettings({ ...settings, gptSelection: node, autoChatGpt: false });
             if (scope === 'general' && selected.general.networkManaged && f.url === directGuard.health.controllerUrl) {

@@ -113,3 +113,38 @@ test('reports new ChatGPT policy independently of older connection chains', () =
   assert.equal(status().openai.configured, 'Singapore');
   assert.equal(status().general.effectiveNode, 'Japan');
 });
+
+import { gptOnlyRulesCorrect, renderGptOnly } from '../lib/saturn-profile.mjs';
+
+test('Direct mode routes only GPT to the dedicated group and preserves blocks', () => {
+  const base = [
+    'mode: rule',
+    'rules:',
+    '  - DOMAIN-SUFFIX,claude.ai,ChatGPT',
+    '  - DOMAIN-SUFFIX,chatgpt.com,AnOldNode',
+    '  - DOMAIN-SUFFIX,sharepoint.com,DIRECT',
+    '  - DOMAIN,speed.cloudflare.com,ChatGPT测速',
+    '  - IP-CIDR,203.0.113.0/24,SELECT,no-resolve',
+    '  - DOMAIN-SUFFIX,blocked.example,REJECT',
+    '  - MATCH,SELECT',
+    'log-level: warning',
+    ''
+  ].join('\n');
+  const raw = renderGptOnly(base);
+  assert.equal(renderGptOnly(raw), raw);
+  const lines = raw.split('\n').map(l=>l.trim().replace(/^- /,'')).filter(l=>l.includes(','));
+  assert.deepEqual(lines.slice(0, GPT_DOMAINS.length), GPT_DOMAINS.map(d=>'DOMAIN-SUFFIX,'+d+',ChatGPT'));
+  assert(lines.includes('DOMAIN-SUFFIX,claude.ai,DIRECT'));
+  assert(lines.includes('DOMAIN,speed.cloudflare.com,DIRECT'));
+  assert(lines.includes('IP-CIDR,203.0.113.0/24,DIRECT,no-resolve'));
+  assert(lines.includes('DOMAIN-SUFFIX,blocked.example,REJECT'));
+  const runtime = lines.map(l=>{
+    const p=l.split(','); return {type:p[0]==='MATCH'?'Match':p[0]==='DOMAIN-SUFFIX'?'DomainSuffix':p[0],
+      payload:p[1],proxy:p.at(-1)==='no-resolve'?p.at(-2):p.at(-1)};
+  });
+  assert(gptOnlyRulesCorrect(runtime));
+  assert(!gptOnlyRulesCorrect(runtime.map((v,i)=>i===GPT_DOMAINS.length?{...v,proxy:'SELECT'}:v)));
+  assert(!gptOnlyRulesCorrect(runtime.slice(1)));
+  assert.equal(ordinaryTarget(null, 'gpt-only'), 'DIRECT');
+  assert.equal(ordinaryTarget('US', 'auto'), 'SELECT');
+});

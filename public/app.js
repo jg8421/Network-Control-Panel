@@ -52,7 +52,7 @@ function renderStatus(status) {
   const measurements = [automatic?.delay ? `${automatic.delay} ms` : null,
     automatic?.downloadMbps !== null && automatic?.downloadMbps !== undefined ? `${automatic.downloadMbps} Mbps` : null].filter(Boolean);
   setText('auto-status', automatic?.enabled
-    ? automatic.message || (measurements.length ? measurements.join(' · ') : '等待测速')
+    ? status.network?.directRequested ? 'Direct 模式暂缓自动测速，退出后恢复' : automatic.message || (measurements.length ? measurements.join(' · ') : '等待测速')
     : '持续高延迟或低速时换线');
   setText('version', status.version ? `版本 ${status.version}` : '');
   const network = status.network;
@@ -95,10 +95,15 @@ function renderGeneralPicker(status) {
   select.disabled = !connected(status) || !names.length || app.action || app.testingAll;
   show('group-picker', names.length > 0);
   const network = status.network;
+  show('ordinary-direct', !!network?.available);
+  $('ordinary-direct').disabled = !onlineForDirect();
+  function onlineForDirect() { return connected(status) && !network?.gptOnly && !app.action && !app.testingAll; }
+  $('ordinary-direct').setAttribute('aria-pressed', String(!!network?.gptOnly));
+  setText('ordinary-direct', network?.gptOnly ? 'Direct 已开启 · 仅 GPT 代理' : 'Direct · 仅 GPT 代理');
   show('auto-ordinary', !!network?.available);
   $('auto-ordinary').disabled = !connected(status) || network?.auto || app.action || app.testingAll;
   setText('auto-ordinary', network?.auto ? '已按网络自动' : '恢复按网络自动');
-  setText('ai-note', status.automatic?.enabled ? '手动选线会关闭自动换线' : '手动选择一条专用线路');
+  setText('ai-note', network?.gptOnly ? 'Direct 模式下不代理 Claude' : status.automatic?.enabled ? '手动选线会关闭自动换线' : '手动选择一条专用线路');
 }
 function renderNodes() {
   const status = app.status || {};
@@ -196,6 +201,7 @@ $('refresh').addEventListener('click', () => refresh(true));
 $('test-all').addEventListener('click', () => testNodes());
 $('reconnect-chatgpt').addEventListener('click', reconnectChatGpt);
 $('auto-chatgpt').addEventListener('change', event => action('/api/automatic-chatgpt', { enabled: event.target.checked }));
+$('ordinary-direct').addEventListener('click', () => action('/api/ordinary-direct', {}));
 $('auto-ordinary').addEventListener('click', () => action('/api/auto-ordinary', {}));
 $('node-search').addEventListener('input', renderNodes);
 $('general-select').addEventListener('change', (event) => { const node = event.target.value; if (node) selectNode('general', node); });
