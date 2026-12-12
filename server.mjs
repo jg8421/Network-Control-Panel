@@ -9,6 +9,7 @@ import { GPT_GROUP, ORDINARY_GROUP, PROBE_GROUP, SPEED_HOST, containsHongKong } 
 import { startAutoRoute } from './lib/auto-route.mjs';
 import { ordinaryTarget, startNetworkRoute } from './lib/network-route.mjs';
 import { exists, jsonFile, atomicWrite, systemProxy, saturnPaths, setSystemProxy, startEngine, bridgePaths, routeStatus, controlRoute, setFixedRoute, protectToken, unprotectToken } from './lib/windows.mjs';
+import { windowsSwitch, readSaturnQuota } from './lib/route-switch.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -17,6 +18,7 @@ const portArg = args.indexOf('--port');
 const PORT = Number(portArg >= 0 ? args[portArg + 1] : process.env.PANEL_PORT || 18791);
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error('Invalid local panel port');
 const STATE = process.env.PANEL_STATE_DIR || path.join(process.env.LOCALAPPDATA || ROOT, 'JerryNetworkPanel');
+const routeSwitch = windowsSwitch(STATE);
 const settingsPath = path.join(STATE, 'settings.json');
 const csrf = crypto.randomBytes(32).toString('hex');
 let settings = await jsonFile(settingsPath) || {};
@@ -111,8 +113,10 @@ const autoRoute = startAutoRoute({
 async function status(force = false) {
   if (statusPromise) return statusPromise;
   statusPromise = (async () => {
-    const [sys, route, saturn, routeFile, hasGuard] = await Promise.all([systemProxy(force), routeStatus(), saturnPaths(), jsonFile(bridgePaths.routeFile), exists(bridgePaths.guard)]);
+    const [sys, route, saturn, routeFile, hasGuard, routeMode, quota] = await Promise.all([systemProxy(force), routeStatus(), saturnPaths(), jsonFile(bridgePaths.routeFile), exists(bridgePaths.guard), routeSwitch.get(), readSaturnQuota()]);
     const base = { directRouting: directGuard.health, version: VERSION, csrfToken: csrf, settings: publicSettings(), systemProxy: { enabled: sys.enabled, server: (sys.server || '').replace(/[^;\s]*@/g, '***@'), available: sys.available }, route, capabilities: { fixedRoute: hasGuard && !!routeFile, routeControl: route.available, engineStart: !!saturn, systemProxy: !!saturn?.sysproxy }, traffic: { upBps: 0, downBps: 0 }, nodes: [], general: {}, openai: { configured: routeFile?.proxy || null, source: '后台未连接', live: [], fixedSupported: hasGuard && !!routeFile } };
+    base.routeMode = routeMode;
+    base.saturnQuota = quota;
     try {
       const f = await refresh();
       const [config, proxyData, rules, connections] = await Promise.all([api(f.url, token, '/configs'), api(f.url, token, '/proxies'), api(f.url, token, '/rules'), api(f.url, token, '/connections')]);
@@ -174,6 +178,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (url.pathname === '/api/refresh') { if (input.discover) { found = null; lastDiscovery = 0; try { await refresh(true); } catch {} } return send(res, 200, { ok: true, status: await status(true) }); }
         if (url.pathname === '/api/engine/start') { await startEngine(); found = null; lastDiscovery = 0; return send(res, 200, { ok: true, message: '已请求启动后台，稍候刷新即可' }); }
+        if (url.pathname === '/api/network-mode') { const result = await routeSwitch.change(input.mode); return send(res, 200, { ok: true, routeMode: result }); }
         if (url.pathname === '/api/route') { await controlRoute(input.mode); return send(res, 200, { ok: true, message: input.mode === 'Resume' ? '已提交恢复请求，请等待状态刷新' : '已提交暂停请求' }); }
         if (url.pathname === '/api/system-proxy') { if (typeof input.enabled !== 'boolean') throw new Error('连接选项无效'); const f = input.enabled ? await refresh() : null; await setSystemProxy(input.enabled, f?.config.port || f?.config['mixed-port'] || 0); return send(res, 200, { ok: true, message: input.enabled ? '系统代理已连接' : '系统代理已断开；专用远程通道单独控制' }); }
         if (url.pathname === '/api/shutdown') { send(res, 200, { ok: true }); setTimeout(() => { server.close(); setTimeout(() => process.exit(0), 300).unref(); }, 150); return; }

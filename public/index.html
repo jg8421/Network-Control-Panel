@@ -33,14 +33,24 @@
         <span class="banner-symbol" aria-hidden="true">!</span><div><strong id="offline-title">尚未连接到代理核心</strong><p id="offline-message">启动已安装的代理后台，或在连接设置中填写本机控制端口。</p></div><div class="banner-actions"><button class="button primary" id="engine-start">启动后台</button><button class="button secondary" id="offline-settings">连接设置</button></div>
       </section>
 
+      <section class="panel vpn-switch" aria-label="网络线路切换">
+        <div class="vpn-heading"><div><h2>网络线路</h2><p id="vpn-caption">正在读取线路状态</p></div><div class="quota"><span>土星剩余流量</span><strong id="saturn-quota">正在读取</strong></div></div>
+        <div class="vpn-actions" role="group" aria-label="选择网络线路">
+          <button class="button secondary" type="button" id="mode-tailscale" disabled>Tailscale新加坡</button>
+          <button class="button secondary" type="button" id="mode-saturn" disabled>土星通信</button>
+          <button class="button secondary" type="button" id="mode-direct" disabled>关闭代理 · 直连</button>
+        </div>
+        <p class="vpn-hint" id="vpn-hint">切换影响新连接，已有连接可能需要重新建立。</p>
+      </section>
+
       <section class="panel unified-overview" aria-label="当前线路">
         <div class="route-summary">
           <div>
-            <h2>ChatGPT / Claude</h2>
+            <h2>土星规则：ChatGPT / Claude</h2>
             <div class="route-name" id="openai-node">正在读取…</div>
           </div>
           <div>
-            <h2>普通网页</h2>
+            <h2>土星规则：普通网页</h2>
             <div class="route-name" id="general-node">—</div>
           </div>
         </div>

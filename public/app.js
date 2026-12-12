@@ -40,6 +40,13 @@ function renderStatus(status) {
   setText('direct-routing-status', status.directRouting?.ok ? '国内直连保护已开启' : status.directRouting?.enabled ? '正在核对国内直连保护' : '按代理核心规则分流');
   app.status = status; if (status.csrfToken) app.csrf = status.csrfToken;
   const online = connected(status); const capabilities = status.capabilities || {};
+  const mode = status.routeMode || {};
+  const modeNames = { tailscale: 'Tailscale出口使用中', saturn: '土星通信系统代理使用中', direct: '系统代理和Tailscale出口已关闭', other: '当前线路需要检查' };
+  setText('vpn-caption', modeNames[mode.mode] || '正在读取线路状态');
+  const hints = { tailscale: '当前使用Tailscale出口，下方显示的是土星规则。已有连接可能需要重新建立。', saturn: '土星按现有规则分流；不使用系统代理的应用单独处理。', direct: 'Tailscale仍可用于设备互联；单独配置代理的应用需自行关闭。', other: mode.legacy === 'active' ? '切换前会暂停旧专用通道，可能需要管理员确认。' : '请检查其他代理或Tailscale连接。' };
+  setText('vpn-hint', (hints[mode.mode] || '切换影响新连接，已有连接可能需要重新建立。') + (mode.autoDetect ? ' Windows自动检测代理已开启，部分应用可能采用其他代理。' : ''));
+  for (const name of ['tailscale', 'saturn', 'direct']) { const b = $('mode-' + name); b.classList.toggle('primary', mode.mode === name); b.classList.toggle('secondary', mode.mode !== name); b.setAttribute('aria-pressed', String(mode.mode === name)); b.disabled = app.action || !mode.available || !mode.proxyAvailable || mode.legacy === 'unknown' || (name === 'tailscale' && !mode.exitAvailable) || (name === 'saturn' && !online) || mode.mode === name; }
+  const q = status.saturnQuota; setText('saturn-quota', q?.available ? `${(q.remaining / 1073741824).toFixed(2)} GB` : q?.reason || '暂不可用');
   $('controller-pill').className = 'status-pill ' + (online ? 'connected' : 'offline'); setText('controller-label', online ? '代理核心在线' : '代理核心未连接');
   show('offline-banner', !online); setText('offline-message', status.controller?.error || '启动已安装的代理后台，或在连接设置中填写本机控制端口。');
   show('engine-start', Boolean(capabilities.engineStart)); $('engine-start').disabled = app.action;
@@ -212,6 +219,7 @@ $('settings-dialog').addEventListener('close', () => { $('controller-token').val
 $('discover').addEventListener('click', async () => { $('discover').disabled = true; setText('settings-status', '正在寻找本机代理核心…'); try { const result = await api('/api/refresh', { discover: true }); const status = result.status || result; renderStatus(status); $('controller-url').value = status.settings?.controllerUrl || status.controller?.url || $('controller-url').value; setText('settings-status', connected(status) ? '已找到代理核心，可以保存并连接。' : '暂未找到。请先启动本机代理后台，或手动填写控制地址。'); } catch (error) { setText('settings-status', error.message); } finally { $('discover').disabled = false; } });
 $('settings-form').addEventListener('submit', async (event) => { event.preventDefault(); $('save-settings').disabled = true; setText('settings-status', '正在连接…'); const body = { controllerUrl: $('controller-url').value.trim() }; if ($('controller-token').value) body.token = $('controller-token').value; if ($('clear-token').checked) body.clearToken = true; try { await api('/api/settings', body); await refresh(); closeSettings(); toast('连接设置已保存'); } catch (error) { setText('settings-status', error.message); } finally { $('save-settings').disabled = false; } });
 $('proxy-toggle').addEventListener('click', () => { const enabled = !app.status?.systemProxy?.enabled; action('/api/system-proxy', { enabled }, enabled ? '本机代理已连接' : '本机代理已断开'); });
+for (const mode of ['tailscale', 'saturn', 'direct']) $('mode-' + mode).addEventListener('click', () => action('/api/network-mode', { mode }, '线路已切换，已有连接可能需要重新建立'));
 $('route-resume').addEventListener('click', () => action('/api/route', { mode: 'Resume' }, '已请求恢复专用通道'));
 $('route-pause').addEventListener('click', () => action('/api/route', { mode: 'Pause' }, '已请求暂停专用通道'));
 $('engine-start').addEventListener('click', () => action('/api/engine/start', {}, '已请求启动代理后台，正在等待就绪'));

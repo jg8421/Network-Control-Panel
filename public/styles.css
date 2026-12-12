@@ -32,6 +32,7 @@
 .choice-title h3{font-size:14px;margin:0}
 .choice-note,.ordinary-controls{color:#626f81;font-size:11px;min-height:38px;padding-block:5px}
 .choice-list{list-style:none;margin:0;padding:0}
+.vpn-switch{padding:18px 24px;margin-bottom:18px}.vpn-heading{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.vpn-heading h2{margin:0;font-size:16px}.vpn-heading p,.vpn-hint{margin:7px 0 0;color:#626f81;font-size:12px}.quota{text-align:right}.quota span,.quota strong{display:block}.quota span{color:#626f81;font-size:12px}.quota strong{margin-top:6px;font-size:14px}.vpn-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}.vpn-hint{line-height:1.5}
 .choice-row{display:flex;align-items:stretch;border-top:1px solid #edf0f5}
 .choice-row.is-selected{background:#f4f8ff}
 .choice-node{background:none;border:0;text-align:left;padding:9px 8px;display:flex;align-items:center;gap:7px;flex:1;min-width:0;color:#26364d;font-size:12px}
