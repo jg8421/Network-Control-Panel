@@ -37,18 +37,23 @@ function renderLive(status) {
   setText('live-note', old ? `${old} 条 ChatGPT 连接仍走旧线` : total ? `${total} 条 ChatGPT 活动连接` : '暂无 ChatGPT 活动连接');
 }
 function renderStatus(status) {
-  setText('direct-routing-status', status.directRouting?.ok ? '国内直连保护已开启' : status.directRouting?.enabled ? '正在核对国内直连保护' : '按代理核心规则分流');
   app.status = status; if (status.csrfToken) app.csrf = status.csrfToken;
   const online = connected(status); const capabilities = status.capabilities || {};
   const mode = status.routeMode || {};
+  const isTailscale = mode.mode === 'tailscale', isSaturn = mode.mode === 'saturn';
+  for (const id of ['saturn-nav', 'saturn-quota-box', 'saturn-overview', 'nodes', 'saturn-activity']) show(id, isSaturn);
+  show('tailscale-overview', isTailscale);
+  setText('tailscale-node', mode.exitName || 'Tailscale出口');
+  setText('direct-routing-status', isTailscale ? '国内直连未启用' : isSaturn ? (status.directRouting?.ok ? '国内直连保护已开启' : status.directRouting?.enabled ? '正在核对国内直连保护' : '按代理核心规则分流') : '查看当前线路状态');
   const modeNames = { tailscale: 'Tailscale出口使用中', saturn: '土星通信系统代理使用中', direct: '系统代理和Tailscale出口已关闭', other: '当前线路需要检查' };
   setText('vpn-caption', modeNames[mode.mode] || '正在读取线路状态');
-  const hints = { tailscale: '当前使用Tailscale出口，下方显示的是土星规则。已有连接可能需要重新建立。', saturn: '土星按现有规则分流；不使用系统代理的应用单独处理。', direct: 'Tailscale仍可用于设备互联；单独配置代理的应用需自行关闭。', other: mode.legacy === 'active' ? '切换前会暂停旧专用通道，可能需要管理员确认。' : '请检查其他代理或Tailscale连接。' };
+  const hints = { tailscale: '当前使用Tailscale出口。已有连接可能需要重新建立。', saturn: '土星按现有规则分流；不使用系统代理的应用单独处理。', direct: 'Tailscale仍可用于设备互联；单独配置代理的应用需自行关闭。', other: mode.legacy === 'active' ? '切换前会暂停旧专用通道，可能需要管理员确认。' : '请检查其他代理或Tailscale连接。' };
   setText('vpn-hint', (hints[mode.mode] || '切换影响新连接，已有连接可能需要重新建立。') + (mode.autoDetect ? ' Windows自动检测代理已开启，部分应用可能采用其他代理。' : ''));
   for (const name of ['tailscale', 'saturn', 'direct']) { const b = $('mode-' + name); b.classList.toggle('primary', mode.mode === name); b.classList.toggle('secondary', mode.mode !== name); b.setAttribute('aria-pressed', String(mode.mode === name)); b.disabled = app.action || !mode.available || !mode.proxyAvailable || mode.legacy === 'unknown' || (name === 'tailscale' && !mode.exitAvailable) || (name === 'saturn' && !online) || mode.mode === name; }
   const q = status.saturnQuota; setText('saturn-quota', q?.available ? `${(q.remaining / 1073741824).toFixed(2)} GB` : q?.reason || '暂不可用');
-  $('controller-pill').className = 'status-pill ' + (online ? 'connected' : 'offline'); setText('controller-label', online ? '代理核心在线' : '代理核心未连接');
-  show('offline-banner', !online); setText('offline-message', status.controller?.error || '启动已安装的代理后台，或在连接设置中填写本机控制端口。');
+  const connectionOK = isTailscale || (isSaturn && online);
+  $('controller-pill').className = 'status-pill ' + (connectionOK ? 'connected' : 'offline'); setText('controller-label', isTailscale ? 'Tailscale在线' : isSaturn ? (online ? '代理核心在线' : '代理核心未连接') : '查看线路状态');
+  show('offline-banner', isSaturn && !online); setText('offline-message', status.controller?.error || '启动已安装的代理后台，或在连接设置中填写本机控制端口。');
   show('engine-start', Boolean(capabilities.engineStart)); $('engine-start').disabled = app.action;
   const configured = status.openai?.configured;
   setText('openai-node', online ? configured || '由规则决定' : '尚未连接');
@@ -64,7 +69,7 @@ function renderStatus(status) {
   setText('version', status.version ? `版本 ${status.version}` : '');
   const network = status.network;
   const region = network?.region === 'HK' ? '直连出口：香港' : network?.region ? `直连出口：${network.region}` : '直连地区待确认';
-  setText('region-status', !online ? '等待代理核心' : network?.available ? region :
+  setText('region-status', isTailscale ? '默认出口：Tailscale' : !isSaturn ? '查看网络线路状态' : !online ? '等待代理核心' : network?.available ? region :
     status.region?.coreExcluded ? '代理候选已排除香港' : '正在核对代理核心');
   renderLive(status);
   const traffic = status.traffic || {}; const up = traffic.upBps ?? traffic.up ?? 0; const down = traffic.downBps ?? traffic.down ?? 0;

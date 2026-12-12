@@ -15,7 +15,7 @@
       <div class="workspace-label">本机工作区</div>
       <nav aria-label="主导航">
         <a class="nav-link active" href="#overview"><span aria-hidden="true">◉</span>连接总览</a>
-        <a class="nav-link" href="#nodes"><span aria-hidden="true">⇄</span>线路与测速</a>
+        <a class="nav-link hidden" id="saturn-nav" href="#nodes"><span aria-hidden="true">⇄</span>线路与测速</a>
         <button class="nav-link" id="open-settings"><span aria-hidden="true">⚙</span>连接设置</button>
       </nav>
       <div class="sidebar-note"><span class="small-dot"></span><span>在本机运行<small>代理核心可在后台保持连接</small></span></div>
@@ -34,7 +34,7 @@
       </section>
 
       <section class="panel vpn-switch" aria-label="网络线路切换">
-        <div class="vpn-heading"><div><h2>网络线路</h2><p id="vpn-caption">正在读取线路状态</p></div><div class="quota"><span>土星剩余流量</span><strong id="saturn-quota">正在读取</strong></div></div>
+        <div class="vpn-heading"><div><h2>网络线路</h2><p id="vpn-caption">正在读取线路状态</p></div><div class="quota hidden" id="saturn-quota-box"><span>土星剩余流量</span><strong id="saturn-quota">正在读取</strong></div></div>
         <div class="vpn-actions" role="group" aria-label="选择网络线路">
           <button class="button secondary" type="button" id="mode-tailscale" disabled>Tailscale新加坡</button>
           <button class="button secondary" type="button" id="mode-saturn" disabled>土星通信</button>
@@ -43,7 +43,13 @@
         <p class="vpn-hint" id="vpn-hint">切换影响新连接，已有连接可能需要重新建立。</p>
       </section>
 
-      <section class="panel unified-overview" aria-label="当前线路">
+      <section class="panel unified-overview hidden" id="tailscale-overview" aria-label="Tailscale线路">
+        <div class="route-summary">
+          <div><h2>ChatGPT / Claude默认线路</h2><div class="route-name" id="tailscale-node">Tailscale出口</div><p class="vpn-hint">使用当前Tailscale出口</p></div>
+          <div><h2>国内网站</h2><div class="route-name">国内直连未启用</div><p class="vpn-hint">当前默认也使用Tailscale出口，国内直连规则尚未完成。</p></div>
+        </div>
+      </section>
+      <section class="panel unified-overview hidden" id="saturn-overview" aria-label="当前线路">
         <div class="route-summary">
           <div>
             <h2>土星规则：ChatGPT / Claude</h2>
@@ -66,7 +72,7 @@
         </div>
       </section>
 
-      <section class="panel nodes-panel" id="nodes">
+      <section class="panel nodes-panel hidden" id="nodes">
         <div class="nodes-heading choice-header">
           <h2>手动选线</h2>
           <label class="search-field"><span aria-hidden="true">⌕</span><input id="node-search" type="search" placeholder="搜索两列线路" aria-label="搜索两列线路"></label>
@@ -90,7 +96,7 @@
         </div>
         <div class="panel-footer"><span><span class="small-dot"></span>每 5 秒刷新状态</span><span id="last-update">等待更新</span></div>
       </section>
-      <details class="panel activity-details">
+      <details class="panel activity-details hidden" id="saturn-activity">
         <summary>本机代理与实时流量</summary>
         <section class="activity-panel" aria-label="实时流量与连接控制">
           <div class="traffic-block"><div class="section-label">代理下载</div><div class="traffic-value" id="download-value">—<small>MB/s</small></div><svg class="sparkline" viewBox="0 0 180 36" preserveAspectRatio="none" aria-hidden="true"><path id="download-area" class="spark-area" d=""/><path id="download-line" class="spark-line" d=""/></svg></div>

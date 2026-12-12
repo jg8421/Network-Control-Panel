@@ -5,7 +5,7 @@ import { createSwitch, quotaFromSubscription, createQuotaReader } from '../lib/r
 function fixture() {
   const state = { exitIp: '192.0.2.25', saved: '', enabled: false, legacy: 'paused', calls: [] };
   const ops = {
-    tailscale: async () => ({ available: true, exitIp: state.exitIp, exitOnline: true }),
+    tailscale: async () => ({ available: true, exitIp: state.exitIp, exitOnline: true, exitName: 'sample-exit' }),
     proxy: async () => ({ available: true, enabled: state.enabled, isSaturn: state.enabled, server: '127.0.0.1:54612' }),
     legacy: async () => state.legacy,
     saved: async () => ({ exitIp: state.saved }),
@@ -22,6 +22,7 @@ function fixture() {
 test('direct, Saturn and Tailscale transitions remember the original exit node', async () => {
   const f = fixture();
   assert.equal((await f.sw.get()).mode, 'tailscale');
+  assert.equal((await f.sw.get()).exitName, 'sample-exit');
   assert.equal((await f.sw.change('direct')).mode, 'direct');
   assert.equal(f.state.saved, '192.0.2.25');
   assert.equal((await f.sw.change('saturn')).mode, 'saturn');
