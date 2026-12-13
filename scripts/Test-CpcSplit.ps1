@@ -6,7 +6,7 @@ if (!$peer.Online -or $peer.HostName -notlike 'CPC-*') { throw 'Select the CPC e
 $physical = @(Get-NetAdapter -Physical | Where-Object Status -eq Up | Where-Object { Get-NetRoute -InterfaceIndex $_.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue })
 if ($physical.Count -ne 1) { throw 'Need one active physical gateway' }
 $work = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))
-$rules = @()
+$rules = @('DOMAIN,myip.ipip.net,LOCAL-CN')
 foreach ($domain in 'openai.com chatgpt.com oaistatic.com oaiusercontent.com anthropic.com claude.ai claude.com google.com googleapis.com gstatic.com googleusercontent.com youtube.com youtu.be googlevideo.com ytimg.com github.com githubusercontent.com githubassets.com x.com twitter.com twimg.com'.Split(' ')) {
     $rules += "DOMAIN-SUFFIX,$domain,CPC"
 }
