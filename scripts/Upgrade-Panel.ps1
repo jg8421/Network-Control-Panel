@@ -10,6 +10,20 @@ $files = @('public\app.js','public\index.html','public\styles.css','server.mjs',
 $node = Join-Path $app 'runtime\node.exe'
 if (!(Test-Path -LiteralPath $node -PathType Leaf)) { $node = (Get-Command node.exe -CommandType Application).Source }
 function Read-PanelEndpoint([string]$endpoint) {
+    if ($endpoint -eq 'health') {
+        $socket = [Net.Sockets.TcpClient]::new()
+        try {
+            $pending = $socket.BeginConnect('127.0.0.1',$Port,$null,$null)
+            if (!$pending.AsyncWaitHandle.WaitOne(300)) {
+                if (!(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $Port)) { return $null }
+                throw 'Panel port is busy'
+            }
+            $socket.EndConnect($pending)
+        } catch [Net.Sockets.SocketException] {
+            if ($_.Exception.SocketErrorCode -eq 'ConnectionRefused') { return $null }
+            throw
+        } finally { $socket.Dispose() }
+    }
     $req = [Net.HttpWebRequest]::Create("http://127.0.0.1:$Port/api/$endpoint")
     $req.Proxy = $null
     $req.KeepAlive = $false
