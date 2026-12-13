@@ -125,7 +125,7 @@ before(async () => {
   const overridden = new Set(Object.keys(overrides).map(k => k.toLowerCase()));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !overridden.has(k.toLowerCase())));
   let output = '';
-  child = spawn(process.execPath, [path.join(root, 'server.mjs')], {
+  child = spawn(process.execPath, ['--import', 'data:text/javascript,process.env.ProgramFiles%3Dprocess.env.PANEL_STATE_DIR', path.join(root, 'server.mjs')], {
     cwd: root, env: { ...env, ...overrides }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', b => { output += b; }); child.stderr.on('data', b => { output += b; });

@@ -1,3 +1,7 @@
+import { splitStatus, exits } from './lib/split-status.mjs';
+import { splitAction } from './lib/split-actions.mjs';
+import { existsSync } from 'node:fs';
+const splitConfigured = () => existsSync(path.join(process.env.ProgramFiles || 'C:/Program Files', 'CpcSplit', 'config.yaml'));
 import { startDirectGuard } from './lib/direct-guard.mjs';
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -26,7 +30,7 @@ let token = process.env.PANEL_CONTROLLER_TOKEN || '';
 if (!token && settings.encryptedToken) { try { token = await unprotectToken(settings.encryptedToken); } catch { token = ''; } }
 if (settings.controllerUrl) { try { settings.controllerUrl = localUrl(settings.controllerUrl); } catch { delete settings.controllerUrl; } }
 let found = null, statusPromise = null, lastDiscovery = 0, mutation = false, autoBusy = false, trafficSample = null;
-const directGuard = startDirectGuard(STATE, { canRun: () => !mutation && !autoBusy, preferredGpt: () => settings.gptSelection, preferGptOnly: () => settings.ordinaryMode === 'gpt-only' });
+const directGuard = startDirectGuard(STATE, { canRun: () => !splitConfigured() && !mutation && !autoBusy, preferredGpt: () => settings.gptSelection, preferGptOnly: () => settings.ordinaryMode === 'gpt-only' });
 const delays = new Map();
 
 function publicSettings() { return { controllerUrl: settings.controllerUrl || found?.url || '', tokenConfigured: !!token }; }
@@ -62,7 +66,7 @@ async function applyOrdinary(f, target) {
   if (current.now !== target) await setSelector(f, ORDINARY_GROUP, target);
 }
 const networkRoute = startNetworkRoute({
-  supported: () => !!directGuard.health.controllerUrl,
+  supported: () => !splitConfigured() && !!directGuard.health.controllerUrl,
   apply: async region => {
     if (mutation || autoBusy) return;
     mutation = true;
@@ -87,7 +91,7 @@ async function closeOldChatGpt(f, connections, target) {
 const autoRoute = startAutoRoute({
   setBusy: value => { autoBusy = value; },
   read: async () => {
-    if (mutation || !settings.autoChatGpt || settings.ordinaryMode === 'gpt-only') return null;
+    if (splitConfigured() || mutation || !settings.autoChatGpt || settings.ordinaryMode === 'gpt-only') return null;
     await directGuard.wait();
     if (mutation || !settings.autoChatGpt || settings.ordinaryMode === 'gpt-only') return null;
     const { live, rules, clean } = await readRouting(await refresh());
@@ -113,10 +117,18 @@ const autoRoute = startAutoRoute({
 async function status(force = false) {
   if (statusPromise) return statusPromise;
   statusPromise = (async () => {
-    const [sys, route, saturn, routeFile, hasGuard, routeMode, quota] = await Promise.all([systemProxy(force), routeStatus(), saturnPaths(), jsonFile(bridgePaths.routeFile), exists(bridgePaths.guard), routeSwitch.get(), readSaturnQuota()]);
+    const [sys, route, saturn, routeFile, hasGuard, routeMode, quota, split] = await Promise.all([systemProxy(force), routeStatus(), saturnPaths(), jsonFile(bridgePaths.routeFile), exists(bridgePaths.guard), routeSwitch.get(force), splitConfigured() ? null : readSaturnQuota(), splitStatus(force)]);
     const base = { directRouting: directGuard.health, version: VERSION, csrfToken: csrf, settings: publicSettings(), systemProxy: { enabled: sys.enabled, server: (sys.server || '').replace(/[^;\s]*@/g, '***@'), available: sys.available }, route, capabilities: { fixedRoute: hasGuard && !!routeFile, routeControl: route.available, engineStart: !!saturn, systemProxy: !!saturn?.sysproxy }, traffic: { upBps: 0, downBps: 0 }, nodes: [], general: {}, openai: { configured: routeFile?.proxy || null, source: '后台未连接', live: [], fixedSupported: hasGuard && !!routeFile } };
     base.routeMode = routeMode;
     base.saturnQuota = quota;
+    if (split.installed || splitConfigured()) {
+      const conflict = split.active && (routeMode.mode !== 'direct' || sys.enabled);
+      base.split = { ...split, installed: true, conflict };
+      base.routeMode = { ...routeMode, previous: routeMode.mode,
+        mode: conflict ? 'conflict' : split.active ? 'split' : 'standby' };
+      base.controller = { connected: false };
+      return base;
+    }
     try {
       const f = await refresh();
       const [config, proxyData, rules, connections] = await Promise.all([api(f.url, token, '/configs'), api(f.url, token, '/proxies'), api(f.url, token, '/rules'), api(f.url, token, '/connections')]);
@@ -166,6 +178,19 @@ const server = http.createServer(async (req, res) => {
       mutation = true;
       try {
         const input = await body(req);
+        if (url.pathname === '/api/split-check') {
+          const [snapshot, ips] = await Promise.all([splitStatus(true), exits()]);
+          return send(res, 200, { ok: true, peers: snapshot.peers, ips });
+        }
+        if (url.pathname === '/api/split-action') {
+          if (!splitConfigured()) throw new Error('未找到本机分流配置');
+          const message = await splitAction(input);
+          await Promise.all([splitStatus(true), routeSwitch.get(true)]);
+          return send(res, 200, { ok: true, message });
+        }
+        if (!['/api/refresh','/api/shutdown'].includes(url.pathname)
+            && (splitConfigured() || (await splitStatus()).installed))
+          return send(res, 409, { error: '已安装智能分流，请刷新页面后从分流面板操作。' });
         if (url.pathname === '/api/settings') {
           const next = { ...settings };
           if (typeof input.controllerUrl !== 'string' || input.controllerUrl.length > 200) throw new Error('控制接口地址无效');

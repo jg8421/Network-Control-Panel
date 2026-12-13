@@ -87,6 +87,7 @@ function renderStatus(status) {
   $('test-all').disabled = !online || app.testingAll || app.action; setText('test-all-label', app.testingAll ? '测速中…' : '测速全部');
   setText('last-update', `更新于 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`);
   renderNodes();
+  renderSplit(status);
 }
 function renderGeneralPicker(status) {
   const select = $('general-select');
@@ -228,5 +229,72 @@ for (const mode of ['tailscale', 'saturn', 'direct']) $('mode-' + mode).addEvent
 $('route-resume').addEventListener('click', () => action('/api/route', { mode: 'Resume' }, '已请求恢复专用通道'));
 $('route-pause').addEventListener('click', () => action('/api/route', { mode: 'Pause' }, '已请求暂停专用通道'));
 $('engine-start').addEventListener('click', () => action('/api/engine/start', {}, '已请求启动代理后台，正在等待就绪'));
+function drawPeers(peers) {
+  const rows = (peers || []).map(p => {
+    const row = element('div', 'split-row peer');
+    row.append(element('strong', '', p.name), element('span', '', [p.path,p.latency].filter(Boolean).join(' · ')));
+    return row;
+  });
+  $('peer-list').replaceChildren(...(rows.length ? rows : [element('p','','暂未获取设备状态')]));
+}
+function renderSplit(status) {
+  const s = status.split;
+  show('split', !!s); show('legacy-controls', !s); show('open-settings', !s); show('footer-settings', !s);
+  if (!s) return;
+  const ok = s.active && !s.conflict;
+  setText('cn-caption',ok?'本地运营商 · 直连':'以实测出口为准');
+  const title = s.conflict ? '智能分流 · 线路冲突' : ok ? '智能分流运行中' :
+    status.routeMode.previous === 'tailscale' ? '全局出口运行中' : '智能分流待检查';
+  setText('split-title',title);
+  setText('controller-label',ok ? 'Mihomo 运行中' : '检查线路');
+  $('controller-pill').className = 'status-pill ' + (ok ? 'connected' : 'offline');
+  setText('region-status',ok ? '国内直连 · 海外及其余 TCP 流量经新加坡 CPC' : '请核对当前出口与后台任务');
+  setText('direct-routing-status',ok ? '国内直连规则已加载' : '分流状态待确认');
+  setText('split-task',[s.task, s.issue, s.conflict ? '检测到其他代理、出口或设备状态异常，请先排查。' : ''].filter(Boolean).join(' · '));
+  for (const name of ['direct','tailscale','saturn']) $('mode-'+name).disabled = true;
+  show('split-on',!s.active); show('split-off',!!s.active);
+  for (const id of ['split-on','split-off','rule-add']) $(id).disabled = app.action || (id === 'rule-add' && !ok);
+  drawPeers(s.peers);
+  setText('rule-count',(s.rules || []).length + ' 条规则');
+  setText('rules',(s.rules || []).join('\n'));
+  $('rule-custom').replaceChildren(...(s.custom || []).map(rule => {
+    const [type,value,target] = rule.split(',');
+    const row = element('div','split-row peer');
+    const btn = element('button','button secondary','移除');
+    btn.disabled = app.action || !ok;
+    btn.addEventListener('click',()=>changeSplit({action:'remove',kind:type==='PROCESS-NAME'?'process':'domain',value,target}));
+    row.append(element('span','',value + ' → ' + target),btn);
+    return row;
+  }));
+}
+async function changeSplit(input) {
+  const label = {restore:'暂停分流并切至 CPC 全局出口',resume:'恢复智能分流',enable:'启动智能分流',add:'添加规则',remove:'移除规则'}[input.action];
+  if (!confirm(label+'？需要管理员权限，可能短暂断网。')) return;
+  for (const id of ['ip-cn','ip-sg']) setText(id,'待检测');
+  setText('split-note',''); setText('ip-compare','新加坡 CPC · TCP');
+  await action('/api/split-action',input,'已更新');
+}
+$('split-on').addEventListener('click',()=>changeSplit({action:app.status.routeMode.previous==='tailscale'?'resume':'enable'}));
+$('split-off').addEventListener('click',()=>changeSplit({action:'restore'}));
+$('rule-kind').addEventListener('change',()=>{ $('rule-value').placeholder = $('rule-kind').value==='domain'?'例如 example.com':'例如 Example.exe'; });
+$('split-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  changeSplit({action:'add',kind:$('rule-kind').value,value:$('rule-value').value.trim(),target:$('rule-target').value});
+});
+$('split-check').addEventListener('click',async()=>{
+  const btn = $('split-check'); btn.disabled = true; btn.textContent = '正在检测…';
+  setText('split-note','正在分别访问国内、海外站点和 CPC 代理。');
+  try {
+    const {ips,peers} = await api('/api/split-check',{});
+    drawPeers(peers);
+    setText('ip-cn',ips.domestic || '未获取'); setText('ip-sg',ips.foreign || '未获取');
+    const valid = ip => typeof ip==='string' && /^[0-9a-f.:]+$/i.test(ip) && /[.:]/.test(ip);
+    const ready = [ips.domestic,ips.foreign,ips.cpc].every(valid);
+    setText('ip-compare',!ready?'出口核验不完整':ips.foreign===ips.cpc?'与 CPC 出口一致':'与 CPC 出口不同');
+    setText('split-note',new Date().toLocaleTimeString('zh-CN')+' 检测 · CPC 基准 '+(ips.cpc || '不可用')+
+      (ready && ips.domestic===ips.foreign?' · 国内外出口相同，请检查线路':''));
+  } catch(e) { setText('split-note','检测失败 · '+e.message); }
+  finally { btn.disabled = false; btn.textContent = '检测出口与延迟'; }
+});
 refresh(); setInterval(() => { if (!document.hidden && !$('settings-dialog').open) refresh(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

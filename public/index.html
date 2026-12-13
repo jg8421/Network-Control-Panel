@@ -25,7 +25,7 @@
 
     <main>
       <header class="page-header" id="overview">
-        <div><h1>线路总览</h1><p class="page-subtitle" id="region-status">正在检查香港线路限制</p></div>
+        <div><h1>线路总览</h1><p class="page-subtitle" id="region-status">正在识别本机线路</p></div>
         <div class="header-actions"><span class="status-pill" id="controller-pill"><span class="status-dot"></span><span id="controller-label">正在连接</span></span><button class="button secondary icon-button" id="refresh" aria-label="刷新连接状态"><span id="refresh-icon" aria-hidden="true">↻</span>刷新</button></div>
       </header>
 
@@ -33,7 +33,31 @@
         <span class="banner-symbol" aria-hidden="true">!</span><div><strong id="offline-title">尚未连接到代理核心</strong><p id="offline-message">启动已安装的代理后台，或在连接设置中填写本机控制端口。</p></div><div class="banner-actions"><button class="button primary" id="engine-start">启动后台</button><button class="button secondary" id="offline-settings">连接设置</button></div>
       </section>
 
-      <section class="panel vpn-switch" aria-label="网络线路切换">
+      <section id="split" class="hidden" aria-label="智能分流">
+        <div class="panel split-card">
+          <div class="split-row"><div><h2 id="split-title">智能分流</h2><p id="split-task"></p></div>
+          <button class="button primary" id="split-check">检测出口与延迟</button></div>
+          <div class="split-grid">
+            <div><h3>国内应用与网站</h3><strong id="ip-cn">待检测</strong><p id="cn-caption">本地运营商 · 直连</p></div>
+            <div><h3>海外与未匹配流量</h3><strong id="ip-sg">待检测</strong><p id="ip-compare">新加坡 CPC · TCP</p></div>
+          </div>
+          <p id="split-note" aria-live="polite"></p>
+          <div class="split-row" id="split-controls"><button class="button primary" id="split-on">恢复智能分流</button><button class="button secondary" id="split-off">回退至 CPC 全局出口</button></div>
+        </div>
+        <div class="panel split-card"><h2>设备互联</h2><div id="peer-list"></div></div>
+        <div class="panel split-card"><div class="split-row"><h2>分流规则</h2><span id="rule-count"></span></div>
+          <p>浏览器按网站匹配。自定义规则优先于内置规则，保留 Tailscale 直连。更改线路或规则会短暂重连，远程桌面连接期间禁止更改。</p>
+          <form id="split-form" class="split-form">
+            <select aria-label="匹配方式" id="rule-kind"><option value="domain">域名及子域名</option><option value="process">应用进程</option></select>
+            <input aria-label="域名或进程" id="rule-value" required maxlength="253" placeholder="例如 example.com">
+            <select aria-label="出口" id="rule-target"><option value="DIRECT">国内直连</option><option value="CPC">新加坡 CPC</option></select>
+            <button class="button primary" id="rule-add">添加规则</button>
+          </form>
+          <div id="rule-custom"></div>
+          <details><summary>查看全部规则与匹配顺序</summary><pre id="rules"></pre></details>
+        </div>
+      </section>
+      <section id="legacy-controls" class="panel vpn-switch" aria-label="网络线路切换">
         <div class="vpn-heading"><div><h2>网络线路</h2><p id="vpn-caption">正在读取线路状态</p></div><div class="quota hidden" id="saturn-quota-box"><span>土星剩余流量</span><strong id="saturn-quota">正在读取</strong></div></div>
         <div class="vpn-actions" role="group" aria-label="选择网络线路">
           <button class="button secondary" type="button" id="mode-tailscale" disabled>Tailscale新加坡</button>

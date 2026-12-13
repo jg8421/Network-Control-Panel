@@ -45,3 +45,14 @@
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:650px){.choice-columns{grid-template-columns:1fr}.choice-column + .choice-column{border-left:0;border-top:1px solid var(--line)}.choice-header{flex-wrap:wrap}.choice-header .search-field{min-width:100px}.unified-overview{padding:15px 17px}.route-summary .route-name{font-size:17px}.route-controls .live-actions{margin-left:0}.ordinary-controls .general-picker{width:auto}}
 @media(max-width:610px){.scope-bar{padding-left:18px;padding-right:18px}.node-table{min-width:0}.node-table td,.node-table th{padding-left:12px;padding-right:12px}.node-table td:first-child{min-width:0;overflow-wrap:anywhere}.table-button{font-size:10px;padding:5px 6px}}
+.split-card{padding:22px 24px;margin-bottom:16px;min-width:0}
+.split-card h2{font-size:17px;margin:0}.split-card p,.split-card h3,.split-card summary,#rule-count{font-size:13px;line-height:1.65;margin:6px 0;color:#586a80}
+.split-row,.split-form{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.split-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.split-grid>div{background:#eff8f5;padding:12px 18px;border-radius:12px;min-width:0}
+.split-grid>div+div{background:#edf3ff}.split-grid strong{font-size:clamp(18px,2.4vw,29px);color:#17765d;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.split-grid>div+div strong{color:#235ac2}.peer{padding:12px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}.peer:first-child{margin-top:12px}
+.split-form{margin:15px 0}.split-form select,.split-form input{padding:10px;border:1px solid #c9d4e3;border-radius:8px;color:var(--navy);background:white;font-size:14px;max-width:100%}.split-form input{flex:1;min-width:140px}
+.split-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:13px;line-height:1.8}.split-card summary{cursor:pointer;color:#235ac2}
+#split-controls{justify-content:flex-end}#split-note:empty{display:none}
+@media(max-width:660px){.split-grid{grid-template-columns:1fr}.split-card{padding:16px}.split-form>*{width:100%}}

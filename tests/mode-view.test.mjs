@@ -43,3 +43,16 @@ test('Saturn mode restores Saturn panels and hides Tailscale overview', () => {
   for (const id of ['saturn-nav', 'saturn-quota-box', 'saturn-overview', 'nodes', 'saturn-activity']) assert.equal(p.get(id).classList.contains('hidden'), false, id);
   assert.equal(p.get('controller-label').textContent, '代理核心在线');
 });
+
+test('split hides and locks legacy switches including on stale or conflicting state', () => {
+  const p = page();
+  for (const active of [true,false]) {
+    const s = status(active?'split':'standby',false);
+    s.split = {active,task:'启动状态',rules:['MATCH,CPC'],peers:[]};
+    p.render(s);
+    assert.equal(p.get('legacy-controls').classList.contains('hidden'),true);
+    assert.equal(p.get('split').classList.contains('hidden'),false);
+    assert.equal(p.get('rule-add').disabled,!active);
+    for(const n of ['tailscale','saturn','direct']) assert.equal(p.get('mode-'+n).disabled,true);
+  }
+});
