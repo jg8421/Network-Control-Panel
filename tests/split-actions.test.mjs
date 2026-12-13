@@ -20,3 +20,25 @@ test('all supported actions have local-session, locking and rollback guards',()=
    assert.ok(Buffer.from(script,'utf16le').toString('base64').length<32000);
  }
 });
+test('pause only changes the pinned task and matching CPC exit, with no network dependency',()=>{
+ const script=adminScript({action:'pause'});
+ assert.throws(()=>normalizeAction({action:'pause',target:'DIRECT'}));
+ const pause=script.slice(script.indexOf("if ($op -eq 'pause')"),script.indexOf('  CheckConflicts\n  $peer=@('));
+ assert.match(pause,/TailscaleIPs -contains \$addr/);
+ assert.match(pause,/if \(\$clearCpc\) \{ SetExit '' \}/);
+ assert.match(pause,/CheckLocal[\s\S]*StopSplit[\s\S]*Disable-ScheduledTask[\s\S]*exit 0/);
+ assert.doesNotMatch(pause,/\$curl|\.Online|https?:|CheckConflicts/);
+ assert.doesNotMatch(script,/Stop-Process|taskkill|Unregister-ScheduledTask|Set-ItemProperty|netsh\.exe" winhttp set/i);
+ assert.match(script,/Actions\[0\]\.Execute -ne \$core/);
+});
+test('enable and resume reject conflicting Windows settings and active tunnel adapters',()=>{
+ for (const action of ['enable','resume']) {
+   const script=adminScript({action});
+   assert.match(script,/\$op -notin 'enable','resume'/);
+   assert.match(script,/ProxyEnable -or \$settings.AutoConfigURL/);
+   assert.match(script,/Get-NetAdapter \| Where-Object Status -eq 'Up'/);
+   assert.match(script,/Where-Object Path -eq \$core/);
+   assert.match(script,/CheckConflicts\s+if \(\(Get-FileHash/);
+   assert.match(script,/Get-NetIPAddress -IPAddress \$domestic.IPAddressToString/);
+ }
+});

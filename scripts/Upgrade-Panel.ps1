@@ -6,7 +6,7 @@ $source = Split-Path -Parent $PSScriptRoot
 $state = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'JerryNetworkPanel'
 $app = Join-Path $state 'app'
 $backup = Join-Path $state ('backups\panel-' + (Get-Date -Format yyyyMMdd-HHmmss) + '-' + $PID)
-$files = @('public\app.js','public\index.html','public\styles.css','server.mjs','package.json','package-lock.json','lib\split-actions.mjs','lib\split-status.mjs')
+$files = @('public\app.js','public\index.html','public\styles.css','server.mjs','package.json','package-lock.json','lib\windows.mjs','lib\split-actions.mjs','lib\split-status.mjs')
 $node = Join-Path $app 'runtime\node.exe'
 if (!(Test-Path -LiteralPath $node -PathType Leaf)) { $node = (Get-Command node.exe -CommandType Application).Source }
 function Read-PanelEndpoint([string]$endpoint) {
@@ -76,7 +76,7 @@ try {
     if ($source -eq $app) { throw 'Use a separate source folder.' }
     $old = (Get-Content -LiteralPath "$app\package.json" -Raw | ConvertFrom-Json).version
     $next = (Get-Content -LiteralPath "$source\package.json" -Raw | ConvertFrom-Json).version
-    if ($next -ne '1.6.0' -or $old -notin @('1.5.1','1.6.0')) { throw "Unsupported package: $old to $next" }
+    if ($next -ne '1.6.1' -or $old -notin @('1.5.1','1.6.0','1.6.1')) { throw "Unsupported package: $old to $next" }
     $running = Read-PanelEndpoint 'health'
     if ($running) { Confirm-Panel $old }
     if ($old -eq $next -and $running -and !($files | Where-Object { !(Test-Path -LiteralPath "$app\$_") -or (Get-FileHash -LiteralPath "$app\$_").Hash -ne (Get-FileHash -LiteralPath "$source\$_").Hash })) { return }
@@ -99,6 +99,7 @@ try {
     }
     $script:child = $null
     $changed = @()
+    $retired = @()
     try {
         foreach ($file in $files) {
             $current = if (Test-Path -LiteralPath "$app\$file") { (Get-FileHash -LiteralPath "$app\$file").Hash } else { $null }
@@ -106,10 +107,18 @@ try {
             $changed += $file
             Copy-PanelFile "$source\$file" "$app\$file"
         }
+        foreach ($name in 'auto-route','controller','direct-guard','network-route','regions','route-switch','saturn-profile') {
+            $file = "lib\$name.mjs"
+            if (Test-Path -LiteralPath "$app\$file" -PathType Leaf) {
+                [IO.File]::Move("$app\$file","$backup\$file")
+                $retired += $file
+            }
+        }
         Start-UpgradedPanel $next
     } catch {
         $reason = $_.Exception.Message
         if ($script:child -and !$script:child.HasExited) { $script:child.Kill(); $script:child.WaitForExit() }
+        foreach ($file in $retired) { [IO.File]::Move("$backup\$file","$app\$file") }
         foreach ($file in $changed) {
             if ($before.ContainsKey($file)) { Copy-PanelFile "$backup\$file" "$app\$file" }
             elseif (Test-Path -LiteralPath "$app\$file" -PathType Leaf) { Move-Item -LiteralPath "$app\$file" -Destination "$backup\failed-$([IO.Path]::GetFileName($file))" }
