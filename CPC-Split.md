@@ -1,4 +1,6 @@
-# Windows双出口预检（非全机部署）
+# [新版一键部署与回滚](scripts/GTI-CpcSplit.md)
+
+以下内容仅保留为旧版预检记录，不要用于新版安装。
 适用于Windows x64。保留面板的CPC出口，不开旧代理或第二个TUN。只启用一张物理网卡。先用tailscale status确认CPC为exit node。
 1. 下载https://github.com/jg8421/Network-Control-Panel 的main分支ZIP并解压，在仓库根目录打开PowerShell。
 2. 从https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35 下载mihomo-windows-amd64-compatible-v1.19.35.zip。用Get-FileHash验证SHA256为ef7dd4dfd66a3c0f89325b6a69a946ca0962f5419c2e35df70d64647cde5dc6a，不一致就停止。将exe解压到仓库外，重命名为mihomo.exe。
