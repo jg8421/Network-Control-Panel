@@ -6,9 +6,9 @@ $source = Split-Path -Parent $PSScriptRoot
 $state = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'JerryNetworkPanel'
 $app = Join-Path $state 'app'
 $backup = Join-Path $state ('backups\panel-' + (Get-Date -Format yyyyMMdd-HHmmss) + '-' + $PID)
-$files = @('public\app.js','public\index.html','public\styles.css','server.mjs','package.json','package-lock.json','lib\windows.mjs','lib\split-actions.mjs','lib\split-status.mjs')
+$files = @('public\app.js','public\index.html','public\styles.css','server.mjs','package.json','package-lock.json','lib\windows.mjs','lib\split-actions.mjs','lib\split-status.mjs','lib\recovery.mjs','scripts\Install-CpcSplit.ps1','scripts\Upgrade-Panel.ps1','README.md')
 $node = Join-Path $app 'runtime\node.exe'
-if (!(Test-Path -LiteralPath $node -PathType Leaf)) { $node = (Get-Command node.exe -CommandType Application).Source }
+if (!(Test-Path -LiteralPath $node -PathType Leaf)) { $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source }
 function Read-PanelEndpoint([string]$endpoint) {
     if ($endpoint -eq 'health') {
         $socket = [Net.Sockets.TcpClient]::new()
@@ -76,7 +76,7 @@ try {
     if ($source -eq $app) { throw 'Use a separate source folder.' }
     $old = (Get-Content -LiteralPath "$app\package.json" -Raw | ConvertFrom-Json).version
     $next = (Get-Content -LiteralPath "$source\package.json" -Raw | ConvertFrom-Json).version
-    if ($next -ne '1.6.1' -or $old -notin @('1.5.1','1.6.0','1.6.1')) { throw "Unsupported package: $old to $next" }
+    if ($next -ne '1.6.2' -or $old -notin @('1.5.1','1.6.0','1.6.1','1.6.2')) { throw "Unsupported package: $old to $next" }
     $running = Read-PanelEndpoint 'health'
     if ($running) { Confirm-Panel $old }
     if ($old -eq $next -and $running -and !($files | Where-Object { !(Test-Path -LiteralPath "$app\$_") -or (Get-FileHash -LiteralPath "$app\$_").Hash -ne (Get-FileHash -LiteralPath "$source\$_").Hash })) { return }

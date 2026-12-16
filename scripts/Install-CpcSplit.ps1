@@ -96,8 +96,11 @@ try {
         $config['log-level'] = 'warning'
         [IO.File]::WriteAllText($path,($config | ConvertTo-Json -Depth 9))
         $action = New-ScheduledTaskAction -Execute $core -Argument ('-d "' + $homeDir + '"') -WorkingDirectory $homeDir
-        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
-        $null = Register-ScheduledTask -TaskName $task -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings $settings -User SYSTEM -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+        $boot = New-ScheduledTaskTrigger -AtStartup
+        $boot.Delay = 'PT45S'
+        $retry = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+        $null = Register-ScheduledTask -TaskName $task -Action $action -Trigger @($boot,$retry) -Settings $settings -User SYSTEM -RunLevel Highest
         $proc.Kill()
         $proc.WaitForExit()
         Start-ScheduledTask -TaskName $task

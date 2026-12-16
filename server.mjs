@@ -1,3 +1,4 @@
+import { startGuard } from './lib/recovery.mjs';
 import { splitStatus, exits } from './lib/split-status.mjs';
 import { splitAction } from './lib/split-actions.mjs';
 import { existsSync } from 'node:fs';
@@ -81,3 +82,12 @@ server.requestTimeout = 180000;
 server.headersTimeout = 15000;
 server.listen(PORT, '127.0.0.1', () => console.log(`线路控制台 http://127.0.0.1:${PORT}`));
 server.on('error', error => { console.error(error.code === 'EADDRINUSE' ? '面板端口已被使用，请从一键启动入口打开。' : '无法启动本机面板'); process.exitCode = 1; });
+
+server.once('listening',()=>{
+  if(PORT===18791 && process.platform==='win32' && splitConfigured())
+    startGuard(splitStatus,async()=>{
+      mutation=true;
+      try{await splitAction({action:'resume'},true);await splitStatus(false,true)}
+      finally{mutation=false}
+    },()=>mutation);
+});

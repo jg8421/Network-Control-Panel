@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {createServer} from 'node:net';
 
 test('panel only imports split and Windows helpers and has no third-party controls',async()=>{
-  for(const f of ['server.mjs','lib/windows.mjs','lib/split-actions.mjs','lib/split-status.mjs','public/app.js']){
+  for(const f of ['server.mjs','lib/windows.mjs','lib/recovery.mjs','lib/split-actions.mjs','lib/split-status.mjs','public/app.js']){
     const s=await fs.readFile(f,'utf8');
     assert.doesNotMatch(s,/saturn|土星|tidalab|settings\.json|tx0cdn|sysproxy|controllerUrl|readSaturnQuota|startDirectGuard|startAutoRoute/i);
   }
